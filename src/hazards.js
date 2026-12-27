@@ -112,11 +112,16 @@ export const AUDIT_SCHEMA = {
   required: HAZARDS.map((h) => h.key),
 };
 
-// What the model said, reduced to the four booleans and nothing else. Shared by
-// both transports so a note, an extra key or a string "true" is handled the
-// same way whichever path asked.
+// Both transports require a complete observation. Boolean("false") is true,
+// and treating missing fields as false would invent a completed negative audit.
 export function flagsFrom(parsed) {
-  return Object.fromEntries(HAZARDS.map((h) => [h.key, Boolean(parsed?.[h.key]?.present)]));
+  const flags = {};
+  for (const { key } of HAZARDS) {
+    const present = parsed?.[key]?.present;
+    if (typeof present !== "boolean") throw new TypeError(`Expected a boolean for ${key}.present`);
+    flags[key] = present;
+  }
+  return flags;
 }
 
 // The only model call in this file. It reports observations; it never labels.
@@ -148,6 +153,22 @@ export async function auditFrame(todayBytes, c, env) {
   return flagsFrom(JSON.parse(text));
 }
 
+// COUNT(*) must produce one nonnegative integer. DataSF also sends decimal
+// digit strings. Reserve null for unavailable or malformed observations.
+function count(value) {
+  const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
+async function queryCount(dataset, where) {
+  try {
+    const rows = await soql(dataset, { "$select": "count(*)", "$where": where });
+    return Array.isArray(rows) && rows.length === 1 ? count(rows[0]?.count) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Counts the record has for each hazard. No model, no judgement, just queries.
 export async function evidenceFor(c) {
   const circle = `within_circle(point, ${c.lat}, ${c.lon}, ${RADIUS})`;
@@ -155,23 +176,17 @@ export async function evidenceFor(c) {
   const since5 = new Date(Date.now() - 5 * 365 * 24 * 3600 * 1000).toISOString().slice(0, 19);
   const crossings = CROSSING_ACTIONS.map((a) => `'${a}'`).join(",");
 
-  const crossingQuery = soql(DS_CRASHES, {
-    "$select": "count(*)",
-    "$where": `${circle} AND collision_datetime > '${since5}' AND ped_action in(${crossings})`,
-  })
-    .then((r) => parseInt(r?.[0]?.count ?? 0, 10) || 0)
-    .catch(() => 0);
+  const crossingQuery = queryCount(
+    DS_CRASHES, `${circle} AND collision_datetime > '${since5}' AND ped_action in(${crossings})`,
+  );
 
   const serviceQueries = HAZARDS.map((h) =>
     h.services.length
-      ? soql(DS_311, {
-          "$select": "count(*)",
-          "$where":
-            `${circle} AND requested_datetime > '${since1}' ` +
-            `AND service_name in(${h.services.map((s) => `'${s}'`).join(",")})`,
-        })
-          .then((r) => parseInt(r?.[0]?.count ?? 0, 10) || 0)
-          .catch(() => 0)
+      ? queryCount(
+          DS_311,
+          `${circle} AND requested_datetime > '${since1}' ` +
+          `AND service_name in(${h.services.map((s) => `'${s}'`).join(",")})`,
+        )
       : Promise.resolve(0),
   );
 
@@ -190,16 +205,27 @@ export async function evidenceFor(c) {
 // The whole labelling rule, in one place, so it can be read and disputed.
 //
 //   CONFIRMED  the model saw it and the record backs it
-//   CANDIDATE  the model saw it and the record is silent
-//   REPORTED   the model did not see it but the record raises it anyway
+//   CANDIDATE  the model flagged it without sufficient record support
+//   REPORTED   311 reports reached the threshold without a visual flag
 //
 // A CANDIDATE is an observation, not a finding, and downstream copy has to keep
 // treating it that way.
 export function label(flagged, ev) {
-  const supported =
-    ev.reports311 >= MIN_311 || ev.crossingCollisions >= MIN_CRASH;
-  if (flagged) return supported ? "CONFIRMED" : "CANDIDATE";
-  return ev.reports311 >= MIN_311 ? "REPORTED" : null;
+  const reports = count(ev?.reports311);
+  const collisions = count(ev?.crossingCollisions);
+  const reported = reports !== null && reports >= MIN_311;
+  const supported = reported || (collisions !== null && collisions >= MIN_CRASH);
+  if (flagged === true) return supported ? "CONFIRMED" : "CANDIDATE";
+  return reported ? "REPORTED" : null;
+}
+
+// A 311-only report survives an unavailable audit. It never counts as
+// something the model saw, including in the manifest replay.
+export function hazardEvidence(hazards) {
+  const audited = hazards?.audited === true && !hazards.skipped;
+  const items = Array.isArray(hazards?.items) ? hazards.items : [];
+  const visual = audited ? items.filter((h) => h.verdict === "CONFIRMED" || h.verdict === "CANDIDATE") : [];
+  return { audited, visual, reported: items.filter((h) => h.verdict === "REPORTED") };
 }
 
 function detailFor(h, ev) {
@@ -218,6 +244,8 @@ function detailFor(h, ev) {
     bits.push(
       `${ev.crossingCollisions} pedestrian crossing collision${ev.crossingCollisions === 1 ? "" : "s"} in 5 years`,
     );
+  if (ev.reports311 === null) bits.push("311 count unavailable");
+  if (ev.crossingCollisions === null) bits.push("crossing collision count unavailable");
   return bits.join(", ") || "no supporting records within 80 meters";
 }
 
@@ -227,10 +255,19 @@ function detailFor(h, ev) {
 // end here, which is what makes a batch-audited record the same record.
 export function assemble(flags, evidence) {
   const items = [];
+  const audited = HAZARDS.every(({ key }) => typeof flags?.[key] === "boolean");
+  const unavailableQueries = new Set();
   for (const h of HAZARDS) {
-    const ev = evidence[h.key];
-    const flagged = flags ? Boolean(flags[h.key]) : false;
-    const verdict = label(flagged, ev);
+    const raw = evidence?.[h.key];
+    const ev = {
+      reports311: h.services.length ? count(raw?.reports311) : 0,
+      crossingCollisions: h.crossingCollisions ? count(raw?.crossingCollisions) : 0,
+    };
+    // A single collision query feeds both crossing hazards. Count it once,
+    // even if neither hazard produced a row for the page.
+    if (ev.reports311 === null) unavailableQueries.add(`${h.key}.reports311`);
+    if (ev.crossingCollisions === null) unavailableQueries.add("crossingCollisions");
+    const verdict = label(audited && flags[h.key], ev);
     if (!verdict) continue;
     items.push({
       key: h.key,
@@ -248,7 +285,8 @@ export function assemble(flags, evidence) {
   return {
     source: "live",
     version: HAZARD_VERSION,
-    audited: Boolean(flags),
+    audited,
+    unavailableQueries: [...unavailableQueries],
     items,
     confirmed: items.filter((i) => i.verdict === "CONFIRMED").length,
     candidates: items.filter((i) => i.verdict === "CANDIDATE").length,

@@ -11,6 +11,8 @@
 // made. The single exception is Apify, which is never called at request time:
 // its counts are backfilled offline from the stored datasets and read from KV.
 
+import { hazardEvidence } from "./hazards.js";
+
 export const MANIFEST_VERSION = "v1";
 
 // Triggers a caller may claim. "cron" is deliberately absent: it is the only
@@ -115,19 +117,19 @@ export function buildManifest({ slug, trigger, stats, news, timeline, voices, ap
     };
   }
 
-  stages.vision = hazards?.skipped
-    ? { ran: false, reason: hazards.skipped }
-    : hazards
+  const { audited, visual, reported } = hazardEvidence(hazards);
+  stages.vision = audited
     ? {
         ran: true,
-        audited: Boolean(hazards.audited),
-        zonesFlagged: (hazards.items || []).filter((i) => i.verdict !== "REPORTED").length,
-        labels: (hazards.items || []).map((i) => i.label),
-        confirmed: int(hazards.confirmed),
-        candidate: int(hazards.candidates),
-        reported: int(hazards.reported),
+        audited: true,
+        zonesFlagged: visual.length,
+        labels: visual.map((i) => i.label),
+        confirmed: visual.filter((h) => h.verdict === "CONFIRMED").length,
+        candidate: visual.filter((h) => h.verdict === "CANDIDATE").length,
+        reported: reported.length,
       }
-    : { ran: false, reason: "visual audit unavailable" };
+    : { ran: false, reason: hazards?.skipped || "visual audit unavailable" };
+  if (hazards?.unavailableQueries) stages.vision.unavailableQueries = hazards.unavailableQueries;
 
   stages.index = score
     ? {

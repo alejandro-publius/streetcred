@@ -39,7 +39,7 @@ test("the prompt never hands the model a colliding count", () => {
   const { prompt } = buildLetterPrompt(corner(), {
     stats: { crashes: 67, reports311: 352, district: 9 },
     news: { items: [] }, voices: { items: [] }, timeline: null,
-    hazards: { items: [
+    hazards: { audited: true, items: [
       { label: "Faded crosswalk", verdict: "REPORTED", detail: "30 311 reports in 12 months" },
       { label: "Turning conflict", verdict: "CONFIRMED", detail: "7 311 reports in 12 months, 14 collisions in 5 years" },
     ] },

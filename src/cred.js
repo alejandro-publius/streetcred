@@ -4,6 +4,8 @@
 // page already fetched, so the verdict on the page is reproducible by anyone
 // reading this file.
 
+import { hazardEvidence } from "./hazards.js";
+
 // Words that only mean the street. Any one of these is enough on its own.
 const STREET_STRONG = [
   "crossing", "cross", "crosswalk", "driver", "drivers", "traffic", "cars",
@@ -88,7 +90,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // stats, news, voices and hazards are the payloads the lanes already produced.
 // Bump when a lane rule or a token list changes.
-export const CRED_VERSION = "v2";
+export const CRED_VERSION = "v3";
 
 export function credCheck({ stats, news, voices, hazards }) {
   // Official records. One injury collision is not noise, and three filtered
@@ -127,25 +129,25 @@ export function credCheck({ stats, news, voices, hazards }) {
     : "no scraped account is about the street itself";
 
   // Visual audit.
-  const zones = (hazards?.items || []).filter(
-    (h) => h.verdict === "CONFIRMED" || h.verdict === "CANDIDATE",
-  );
+  const { audited, visual: zones } = hazardEvidence(hazards);
   const auditHit = zones.length > 0;
   const confirmed = zones.filter((h) => h.verdict === "CONFIRMED").length;
-  const auditDetail = auditHit
-    ? `${plural(zones.length, "zone")} flagged, ${confirmed} corroborated by records`
-    : "the audit found nothing in the photograph";
+  const auditDetail = !audited
+    ? hazards?.skipped || "no usable visual audit result"
+    : auditHit
+      ? `${plural(zones.length, "zone")} flagged, ${confirmed} met the record threshold`
+      : "the audit flagged no zones in this photograph";
 
   const lanes = [
     { key: "records", label: "Official records", hit: recordsHit, detail: recordsDetail },
     { key: "press", label: "Press coverage", hit: pressHit, detail: pressDetail },
     { key: "voices", label: "Resident accounts", hit: voicesHit, detail: voicesDetail },
-    { key: "audit", label: "Visual audit", hit: auditHit, detail: auditDetail },
+    { key: "audit", label: "Visual audit", hit: auditHit, pending: !audited, detail: auditDetail },
   ];
 
   const score = lanes.filter((l) => l.hit).length;
   const verdict =
     score === 4 ? "CORROBORATED" : score === 3 ? "SUPPORTED" : score === 2 ? "PARTIAL" : "REPORTED ONLY";
 
-  return { source: "live", version: CRED_VERSION, lanes, score, verdict };
+  return { source: "live", version: CRED_VERSION, lanes, score, verdict, pending: Number(!audited) };
 }

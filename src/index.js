@@ -808,7 +808,7 @@ export async function getLetter(c, env, ctx) {
   const inputs = ["stats"];
   if (headlines) inputs.push("press");
   if (quote) inputs.push("voices");
-  if (hazardItems.length) inputs.push("audit");
+  if (hazardItems.some((h) => h.verdict !== "REPORTED")) inputs.push("audit");
   if (ctx.score) inputs.push("index");
   if (longevityLine) inputs.push("history");
   const generatedAt = new Date().toISOString();

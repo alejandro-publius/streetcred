@@ -73,7 +73,7 @@ export const STATBAND = ({ scored = 0, audited = 0, headlines = 0, headlinesAsOf
   ${
     // The surface that proves this number is the audited index, row for row.
     // It linked to "/" for a while, which is the page the band is on.
-    cell("/audited", n(audited), "fully audited", "every evidence lane checked")
+    cell("/audited", n(audited), "fully audited", "check evidence by corner")
   }
   ${
     // The figure was a snapshot written by a tool run and nothing updated it,
@@ -259,12 +259,12 @@ export const HERO_CORNER = (e) => {
   const CAP = {
     today: "The corner as Street View last photographed it. Imagery: Google.",
     hazards:
-      "Gemini read the real photograph and marked the zones it flags as high risk: faded crosswalk markings in red, vehicle conflict zones in amber. Drag to compare.",
+      "AI annotation of a Street View frame. The visual assessment is a separate check. Drag to compare.",
     fix: "An AI visualization of continental crosswalks, a protected bike lane, and a corner curb extension. Drag to compare.",
   };
   const ALT = {
     today: `${e.name} today, photographed by Google Street View`,
-    hazards: `Automated hazard audit of ${e.name}, with high risk zones marked`,
+    hazards: `AI annotation of a Street View frame at ${e.name}`,
     fix: `AI visualization of a proposed fix at ${e.name}. Not a photograph.`,
   };
 
@@ -1874,7 +1874,7 @@ function cfLane(row, ts, fallbackDone, pendingNote){
 const PROMOTED_NOTE = "This render was promoted from the enriched pool. This corner has not had a full visual audit and is not counted in the audited coverage layer.";
 const CAPS = {
   today:["Today","The corner as Street View last photographed it. Imagery: Google."],
-  hazards:["Hazards","Gemini read the real photograph and marked the zones it flags as high risk: faded crosswalk markings in red, vehicle conflict zones in amber. Drag to compare."],
+  hazards:["Hazards","AI annotation of a Street View frame. The visual assessment is a separate check. Drag to compare."],
   fix:["Proposed fix","An AI visualization of continental crosswalks, a protected bike lane, and a corner curb extension. Not a photograph of anything that exists. Drag to compare."]
 };
 // Mutable on purpose: the split stage swaps corners in place via pushState,
@@ -1971,10 +1971,10 @@ function render(){
   el("base").alt = "Street View of " + CORNER_GEO.name + " today";
   const ovImg = el("overlay");
   if(state === "hazards"){
-    const marked = (window.HZLABELS && window.HZLABELS.length)
-      ? "marking " + window.HZLABELS.join(" and ").toLowerCase()
-      : "with hazard zones marked";
-    ovImg.alt = "Automated hazard audit of " + CORNER_GEO.name + " " + marked;
+    const findings = (window.HZLABELS && window.HZLABELS.length)
+      ? ". The separate visual assessment flagged " + window.HZLABELS.join(" and ").toLowerCase()
+      : "";
+    ovImg.alt = "AI annotation of a Street View frame at " + CORNER_GEO.name + findings;
   } else if(state === "fix"){
     ovImg.alt = "AI visualization of the proposed fix at " + CORNER_GEO.name + ". Not a photograph.";
   } else { ovImg.alt = "Annotated comparison view of " + CORNER_GEO.name; }
@@ -2090,8 +2090,13 @@ function applyImagery(d){
   paintTier();
 }
 
+// The hazard result can arrive before or after the render metadata. A
+// render date alone cannot turn an unavailable visual audit into a finding.
+let visualAuditAvailable;
 function loadImagery(){
-  fetch("/api/imagery" + X).then(r => r.json()).then(d => {
+  const requested = X;
+  fetch("/api/imagery" + requested).then(r => r.json()).then(d => {
+    if(requested !== X) return;
     // Case file rows this payload settles.
     cfLane("photo", d && d.today ? d.at : null, Boolean(d && d.today), "no photograph stored yet");
     var fx = d && d.render && d.render.fix;
@@ -2103,7 +2108,7 @@ function loadImagery(){
     // writing "has not run" from here mislabelled the flagship, whose audit
     // predates both the cotd stamp and the stored audit block.
     var au = d && d.audit;
-    if(au && cfDate(au.at)) cfSet("audited", true, cfDate(au.at) + (au.model ? ", " + au.model : ""));
+    if(visualAuditAvailable !== false && au && cfDate(au.at)) cfSet("audited", true, cfDate(au.at) + (au.model ? ", " + au.model : ""));
     applyImagery(d);
     const settled = !d.status || d.status !== "pending";
     if(settled) return;
@@ -2399,7 +2404,8 @@ if(window.matchMedia){
 // Cred Check. Four lanes, lit when they agree, with the verdict beside them.
 // Detail sits in the title attribute, which is hover on a pointer and long
 // press on touch, and keeps the strip to one line.
-LANE_LOADERS.cred = () => fetch("/api/cred" + X).then(r => r.json()).then(d => {
+LANE_LOADERS.cred = (requested = X) => fetch("/api/cred" + requested).then(r => r.json()).then(d => {
+  if(requested !== X) return;
   V.cred = d; paintVerdict();
   if(!d || !d.lanes) return;
   el("cred").hidden = false;
@@ -2414,28 +2420,39 @@ LANE_LOADERS.cred = () => fetch("/api/cred" + X).then(r => r.json()).then(d => {
 // Corroboration. Which audit findings the public record backs, which it does
 // not, and which the record raised on its own. Deterministic server side, so
 // this is display only.
-LANE_LOADERS.hazards = () => fetch("/api/hazards" + X).then(r => r.json()).then(d => {
+LANE_LOADERS.hazards = (requested = X) => fetch("/api/hazards" + requested).then(r => r.json()).then(d => {
+  if(requested !== X) return;
+  visualAuditAvailable = d.audited === true && !d.skipped;
   (function(){
     var li = el("cf-audited");
-    if(li && !li.classList.contains("cfdone")){
-      if(d && d.audited) cfSet("audited", true, cfDate(d.at) || "stored, date not recorded");
-      else cfSet("audited", false, "the visual audit has not run here yet");
+    if(li && (!visualAuditAvailable || !li.classList.contains("cfdone"))){
+      if(visualAuditAvailable) cfSet("audited", true, cfDate(d.at) || "stored, date not recorded");
+      else cfSet("audited", false, d.skipped || "no usable visual audit result");
     }
   })();
-  const items = d.items || [];
+  const items = (d.items || []).filter(h => h.verdict === "REPORTED" ||
+    (visualAuditAvailable && (h.verdict === "CONFIRMED" || h.verdict === "CANDIDATE")));
   // Feed the hero's alt text: the audit image's description names what the
   // audit actually flagged at this corner, not a generic phrase.
   window.HZLABELS = items.filter(h => h.verdict !== "REPORTED").map(h => h.label);
   if(IMG && state === "hazards") render();
-  if(!items.length) return;
+  const notes = [];
+  if(!visualAuditAvailable && !d.skipped) notes.push("No usable visual audit result.");
+  if(Array.isArray(d.unavailableQueries)){
+    const n = d.unavailableQueries.length;
+    if(n) notes.push(n + (n === 1 ? " city record query" : " city record queries") + " unavailable.");
+  } else if(visualAuditAvailable || items.length){
+    notes.push("Earlier audit. Input validation and record coverage are unknown.");
+  }
+  if(!items.length && !notes.length) return;
+  if(items.length) notes.push("Confirmed means a visual flag met the threshold for related city records. " +
+    "Candidate means a visual flag lacks sufficient corroboration. Reported means the evidence comes from 311 alone.");
   el("hz").hidden = false;
   el("hz").innerHTML = items.map(h =>
     '<div class="r"><span class="hzc ' + esc(h.verdict.toLowerCase()) + '">' + esc(h.verdict) +
     '</span><span class="n">' + esc(h.label) + '</span><span>' + esc(h.detail) + '</span></div>'
   ).join("") +
-    '<p class="hzfoot">Confirmed means the city record backs what the audit saw. ' +
-    'Candidate means the audit saw it and the record is silent. ' +
-    'Reported means the record raised it and the photograph does not show it.</p>';
+    '<p class="hzfoot">' + esc(notes.join(" ")) + '</p>';
 });
 
 // The Danger Index. Every number here came out of DataSF arithmetic, so the
@@ -2664,13 +2681,16 @@ LANE_LOADERS.news = () => fetch("/api/news" + X).then(r => r.json()).then(d => {
     else push("voices", "Apify: " + ((ap && ap.reason) || "did not run") + ".", true);
 
     const vi = s.vision;
-    push("vision", vi && vi.ran
+    const audited = vi && vi.ran && vi.audited === true;
+    push("vision", audited
       ? "Gemini vision: " + plural(vi.zonesFlagged, "hazard zone") + " flagged" +
-        (vi.labels && vi.labels.length ? ": " + vi.labels.join(", ") : "") + "."
-      : "Gemini vision: " + ((vi && vi.reason) || "did not run") + ".", !(vi && vi.ran));
+        (vi.labels && vi.labels.length && vi.labels.length === vi.zonesFlagged ? ": " + vi.labels.join(", ") : "") + "."
+      : "Gemini vision: " + ((vi && vi.reason) || "no usable visual audit result") + ".", !audited);
 
-    if(vi && vi.ran) push("vision", "Corroboration: " + vi.confirmed + " CONFIRMED against city records, " +
+    if(audited) push("vision", "Corroboration: " + vi.confirmed + " CONFIRMED against city records, " +
       vi.candidate + " candidate, " + vi.reported + " from records only.");
+    if(vi && vi.unavailableQueries && vi.unavailableQueries.length)
+      push("vision", "City record queries unavailable: " + vi.unavailableQueries.length + ".", true);
 
     const ix = s.index;
     push("index", ix && ix.ran
@@ -3098,6 +3118,8 @@ function resetTransient(){
   V.score = null; V.stats = null; V.cred = null;
   IMG = null; state = "today"; polls = 0;
   window.HZLABELS = [];
+  visualAuditAvailable = undefined;
+  cfSet("audited", false, "checking the stored audit");
   el("verdict").hidden = true;
   el("scorewrap").hidden = true;
   el("cred").hidden = true;

@@ -12,6 +12,7 @@
 import { supervisorFor, resolvedDistrict, addresseeFor } from "./data.js";
 import { SCORE_CAVEAT } from "./score.js";
 import { isReassuring } from "./cred.js";
+import { hazardEvidence } from "./hazards.js";
 
 // "30 311 reports in 12 months" reads as one number.
 //
@@ -63,21 +64,19 @@ export function buildLetterPrompt(c, ctx) {
   const signoff = dist ? `A resident of District ${dist}` : "A resident of San Francisco";
   // The index only enters the letter when it actually computed. A letter that
   // cites a score the page could not produce is a letter citing nothing.
-  // Each verdict gets its own licence. CONFIRMED may be stated as documented,
-  // REPORTED belongs to the record rather than the photograph, and CANDIDATE is
-  // an observation the letter must never dress up as established fact. Before
-  // this existed the letter asserted the same hardcoded audit sentence at every
-  // corner, including corners whose crosswalks are visibly in good condition.
-  const hz = ctx.hazards?.items || [];
+  // A nearby collision can meet the threshold without proving that the
+  // condition in the photograph caused it. Keep the two claims separate.
+  const { visual, reported } = hazardEvidence(ctx.hazards);
+  const hz = [...visual, ...reported];
   const hazardLines = hz.length
     ? hz
         .map((h) => {
           const what = h.label.toLowerCase();
           if (h.verdict === "CONFIRMED")
-            return `- The automated visual audit flagged ${what} in the Street View photograph, and city records corroborate it: ${decollide311(h.detail)}. You may present this as documented.`;
+            return `- The visual audit flagged ${what} in one photograph. Related city counts met the corroboration threshold (${decollide311(h.detail)}). Cite the counts separately. Do not claim the records prove the condition or its cause.`;
           if (h.verdict === "CANDIDATE")
-            return `- The audit also flagged ${what}, which does not yet appear in city records. Present this as an observation from the photograph only. Never state it as established fact.`;
-          return `- City records show ${decollide311(h.detail)} relating to ${what}, although the visual audit did not find it in the photograph. Attribute this to the records, not to the audit.`;
+            return `- The audit flagged ${what}. Present this as an observation from the photograph only. Never state it as established fact or claim records are absent.`;
+          return `- City records show ${decollide311(h.detail)} relating to ${what}. Attribute this only to the city records. Make no claim about the photograph for this item.`;
         })
         .join("\n")
     : "- No visual audit findings are available for this corner. Do not describe any audit.";

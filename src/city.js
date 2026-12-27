@@ -39,7 +39,7 @@ export const TIER_LABEL = {
 };
 
 export const TIER_NOTE = {
-  audited: "every evidence lane has been checked at this corner",
+  audited: "imagery available, check the audit and records separately",
   enriched: "records and index checked, no visual audit yet",
   scored: "graded against the citywide census, lanes not yet checked",
 };
