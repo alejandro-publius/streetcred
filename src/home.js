@@ -590,7 +590,7 @@ ${
     .join("\n  ")}
 </div>
 <p class="mapfoot" id="maplegend" hidden>
-  <span class="key"><i style="background:var(--dim)"></i>AUDITED, every lane checked</span>
+  <span class="key"><i style="background:var(--dim)"></i>AUDITED, imagery available</span>
   <span class="key"><i style="background:none;border:2px solid var(--dim);width:7px;height:7px"></i>ENRICHED, records and index, no visual audit</span>
   <span class="key"><i style="background:var(--dim);opacity:.4;width:5px;height:5px"></i>SCORED, graded against the census</span>
 </p>

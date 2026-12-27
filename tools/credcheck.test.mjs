@@ -133,7 +133,7 @@ test("all four lanes hitting reaches CORROBORATED, the top verdict", () => {
     stats: { crashes: 1, fatal: 1, reports311: 5 },
     news: { items: [{ domain: "sfchronicle.com", official: false, corroborates: true }] },
     voices: { items: [{ text: "Cars run this crossing every day, it's terrifying.", source: "google_maps" }] },
-    hazards: { items: [{ verdict: "CONFIRMED" }] },
+    hazards: { audited: true, items: [{ verdict: "CONFIRMED" }] },
   });
   assert.equal(out.score, 4);
   assert.equal(out.verdict, "CORROBORATED");

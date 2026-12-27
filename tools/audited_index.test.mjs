@@ -109,7 +109,8 @@ test("a corner with no recorded date says so instead of inventing one", () => {
 test("the page carries its own meta from live counts", () => {
   const h = render({ full: [r(), r({ slug: "a-and-b" })], promoted: [r({ slug: "c-and-d", provenance: PROMOTED_FROM_ENRICHED })] });
   assert.match(h, /<title>The audited corners · StreetCred<\/title>/);
-  assert.match(h, /2 San Francisco intersections with every evidence lane checked/);
+  assert.match(h, /2 San Francisco intersections in the audited imagery tier/);
+  assert.doesNotMatch(h, /every evidence lane checked/);
   assert.match(h, /1 promoted from the enriched pool/);
   assert.match(h, /property="og:title"/);
 });

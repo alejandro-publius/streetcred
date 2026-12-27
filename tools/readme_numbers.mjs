@@ -208,7 +208,7 @@ async function main() {
   );
   out.push(
     row(
-      "Corners fully audited, every lane checked",
+      "Corners in the audited imagery tier",
       auditedTile?.value,
       `read ${fetchedAt}`,
       "homepage stat band, `fully audited`",

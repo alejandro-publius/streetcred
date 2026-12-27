@@ -105,6 +105,7 @@ test("each hazard verdict gets its own licence in the prompt", () => {
     corner(),
     ctx({
       hazards: {
+        audited: true,
         items: [
           { label: "Vehicle turning conflict zone", verdict: "CONFIRMED", detail: "5 collisions in 5 years" },
           { label: "Inadequate street lighting", verdict: "CANDIDATE", detail: "" },
@@ -113,9 +114,10 @@ test("each hazard verdict gets its own licence in the prompt", () => {
       },
     }),
   );
-  assert.match(prompt, /corroborate it.*You may present this as documented/s);
+  assert.match(prompt, /Related city counts met the corroboration threshold \(5 collisions in 5 years\)/);
+  assert.match(prompt, /Do not claim the records prove the condition or its cause/);
   assert.match(prompt, /Never state it as established fact/);
-  assert.match(prompt, /Attribute this to the records, not to the audit/);
+  assert.match(prompt, /Attribute this only to the city records/);
 });
 
 test("the figures in the prompt are the corner's stored numbers, not defaults", () => {

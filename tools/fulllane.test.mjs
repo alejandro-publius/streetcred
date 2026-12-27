@@ -103,7 +103,7 @@ test("assemble is the Worker's labelling arithmetic, and the audit schema names 
   // collision rule, lighting only through the 311 rule (REPORTED, unflagged).
   ev.faded_crosswalk = { reports311: 0, crossingCollisions: 1 };
   ev.lighting = { reports311: 3, crossingCollisions: 0 };
-  const flags = flagsFrom({ faded_crosswalk: { present: true, note: "worn" }, turning_conflict: { present: "true" }, lighting: { present: false }, curb_sidewalk: {} });
+  const flags = flagsFrom({ faded_crosswalk: { present: true, note: "worn" }, turning_conflict: { present: true }, lighting: { present: false }, curb_sidewalk: { present: false } });
   assert.deepEqual(flags, { faded_crosswalk: true, turning_conflict: true, lighting: false, curb_sidewalk: false });
   const r = assemble(flags, ev);
   assert.equal(r.audited, true);

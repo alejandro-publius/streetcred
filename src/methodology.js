@@ -154,8 +154,8 @@ frozen array in <code>src/distribution.js</code> have drifted apart, because a g
 different yardstick than the one the code uses is worse than no grade.</p>
 <p><b>The three tiers.</b></p>
 <ul>
-  <li><b>AUDITED</b>: every evidence lane has been checked here. Records, press, resident accounts and
-  the visual audit have all run, and the corner has its two generated imagery states.</li>
+  <li><b>AUDITED</b> is the imagery tier. The corner page shows separately whether a usable
+  visual assessment and the supporting records were available.</li>
   <li><b>ENRICHED</b>: records and index checked and stored, no visual audit yet. These are the corners
   the daily cron works through next.</li>
   <li><b>SCORED</b>: graded against the citywide census, no lane checked beyond the official record.</li>
@@ -280,16 +280,19 @@ guess, the index does not normalize at all and says so beside every score. Busy 
 high partly because they are busy. That is a real limitation, not a footnote.</p>
 
 <h2>What the visual audit is, and is not</h2>
-<p>A structured pass asks Gemini which of four fixed conditions it can actually see in the corner's
-Street View frame: faded crosswalk markings, turning conflict, lighting, curb or sidewalk issues. It
-returns booleans, not prose, and it can and does come back with nothing flagged. Everything after that
-is arithmetic over city records (<code>src/hazards.js</code>):</p>
+<p>A separate pass asks Gemini about faded crosswalk markings, turning conflict, lighting and
+curb or sidewalk issues in one Street View frame. The response needs four Boolean answers.
+A missing or malformed answer leaves the visual check unavailable. A negative answer can
+also mean uncertainty or an obstructed view.</p>
 <ul>
-  <li><b>CONFIRMED</b>: the model saw it and city records corroborate it. May be stated as documented.</li>
-  <li><b>CANDIDATE</b>: the model saw it, records do not yet show it. An observation, never a fact.</li>
-  <li><b>REPORTED</b>: records show it, the model did not see it. Belongs to the record, not the photograph.</li>
+  <li><b>CONFIRMED</b> means a visual flag met a record threshold within 80 meters. This requires
+  three related 311 reports in a year or, for crossing hazards, one crossing collision in five years.</li>
+  <li><b>CANDIDATE</b> means a visual flag lacks enough supporting evidence. Records can be incomplete.</li>
+  <li><b>REPORTED</b> means 311 reports reached the threshold without a visual flag. This can happen
+  even if the visual assessment failed.</li>
 </ul>
-<p>The audit is advisory context. It never moves the grade.</p>
+<p>A nearby collision cannot prove that a condition in the photograph caused it. The audit
+never moves the grade. Older cached assessments lack a record of which queries succeeded.</p>
 
 <h2 id="gate">The letter verification guarantee</h2>
 <p>Every letter is checked by <code>src/verify.js</code> before it is shown: every number against the

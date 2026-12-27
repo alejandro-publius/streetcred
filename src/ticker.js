@@ -172,7 +172,7 @@ function auditsLane(cotd, today) {
       chip: "AUDITED",
       href: `/${e.slug}`,
       text: trim(e.name || e.slug, 88),
-      meta: e.grade ? `grade ${e.grade}` : "every lane checked",
+      meta: e.grade ? `grade ${e.grade}` : "morning audit",
       at: e.at || e.date,
     }));
   return { items, empty: items.length ? "" : "no corner audited today" };

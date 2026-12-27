@@ -71,7 +71,7 @@ export const AUDITED_PAGE = (data, origin = "", preview = false, scored = 0) => 
   const promoted = data?.promoted || [];
   const title = "The audited corners · StreetCred";
   const description =
-    `${full.length} San Francisco intersections with every evidence lane checked, and ` +
+    `${full.length} San Francisco intersections in the audited imagery tier, and ` +
     `${promoted.length} promoted from the enriched pool with a proposed-fix render. ` +
     `Each row shows what its own records hold.`;
 

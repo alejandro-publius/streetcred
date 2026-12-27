@@ -61,6 +61,7 @@ const FULL = {
   voices: { items: [{ text: "Cars turn through the crosswalk here every light.", source: "reddit", url: "https://example.org/v" }] },
   timeline: { items: [{ year: 2019, label: "Signal retimed" }], totalHeadlines: 4 },
   hazards: {
+    audited: true,
     items: [
       { label: "Faded crosswalk", verdict: "CONFIRMED", detail: "12 street-condition reports in 3 years" },
       { label: "Blocked sightline", verdict: "CANDIDATE", detail: "observed in the photograph" },
@@ -149,7 +150,7 @@ test("buildLetterPrompt returns the two facts index.js records", () => {
 });
 
 test("a corner with no hazards returns an empty item list rather than undefined", () => {
-  // index.js does `hazardItems.length`, so undefined here is a fault there.
+  // index.js checks hazardItems for visual flags, so undefined here is a fault there.
   const built = buildLetterPrompt(CORNER, { ...FULL, hazards: null });
   assert.ok(Array.isArray(built.hazardItems), "hazardItems must always be an array");
   assert.equal(built.hazardItems.length, 0);
